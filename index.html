@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gestion Entreprise</title>
+<style>
+body { font-family: Arial, sans-serif; margin:0; padding:0; background:#f5f5f5; }
+header { background:#4CAF50; color:white; padding:15px; text-align:center; }
+nav { display:flex; justify-content:space-around; background:#333; }
+nav button { flex:1; padding:10px; color:white; background:#333; border:none; cursor:pointer; }
+nav button.active { background:#4CAF50; }
+section { display:none; padding:20px; }
+section.active { display:block; }
+input { padding:5px; margin:5px; width:calc(100% - 20px); }
+table { width:100%; border-collapse:collapse; margin-top:10px; }
+table, th, td { border:1px solid #ccc; }
+th, td { padding:8px; text-align:center; }
+button.add, button.pdf { margin:10px 0; padding:10px; width:100%; background:#4CAF50; color:white; border:none; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Gestion Entreprise</h1>
+</header>
+
+<nav>
+  <button class="tab active" data-target="depenses">Dépenses</button>
+  <button class="tab" data-target="entrees">Entrées</button>
+  <button class="tab" data-target="resume">Résumé</button>
+</nav>
+
+<section id="depenses" class="active">
+  <h2>Ajouter / Modifier une dépense</h2>
+  <input type="text" id="descDep" placeholder="Nature de la dépense">
+  <input type="date" id="dateDep">
+  <input type="number" id="ttcDep" placeholder="Montant TTC">
+  <input type="number" id="tvaDep" placeholder="Montant TVA">
+  <button class="add" onclick="ajouterOuModifierDepense()">Ajouter / Modifier Dépense</button>
+
+  <h3>Liste des dépenses</h3>
+  <table id="tableDep">
+    <tr>
+      <th>Date</th><th>Nature</th><th>HT</th><th>TVA</th><th>TTC</th><th>Modifier</th>
+    </tr>
+  </table>
+</section>
+
+<section id="entrees">
+  <h2>Ajouter / Modifier une entrée</h2>
+  <input type="text" id="natureEnt" placeholder="Nature de l'entrée">
+  <input type="date" id="dateEnt">
+  <input type="number" id="htEnt" placeholder="Montant HT">
+  <input type="number" id="ttcEnt" placeholder="Montant TTC">
+  <button class="add" onclick="ajouterOuModifierEntree()">Ajouter / Modifier Entrée</button>
+
+  <h3>Liste des entrées</h3>
+  <table id="tableEnt">
+    <tr>
+      <th>Date</th><th>Nature</th><th>HT</th><th>TTC</th><th>Modifier</th>
+    </tr>
+  </table>
+</section>
+
+<section id="resume">
+  <h2>Résumé du mois</h2>
+  <p>Total Dépenses HT: <span id="totalDepHT">0</span></p>
+  <p>Total TVA Dépenses: <span id="totalDepTVA">0</span></p>
+  <p>Total Dépenses TTC: <span id="totalDepTTC">0</span></p>
+  <p>Total Entrées HT: <span id="totalEntHT">0</span></p>
+  <p>Total Entrées TTC: <span id="totalEntTTC">0</span></p>
+  <p>Résultat Net: <span id="net">0</span></p>
+  <button class="pdf" onclick="genererPDF('depenses')">PDF Dépenses</button>
+  <button class="pdf" onclick="genererPDF('entrees')">PDF Entrées</button>
+  <button class="pdf" onclick="genererPDF('totaux')">PDF Totaux</button>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+let depenses = JSON.parse(localStorage.getItem('depenses')) || [];
+let entrees = JSON.parse(localStorage.getItem('entrees')) || [];
+let indexDep = null;
+let indexEnt = null;
+
+const tabs = document.querySelectorAll('.tab');
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    document.getElementById(tab.dataset.target).classList.add('active');
+    tab.classList.add('active');
+  });
+});
+
+afficherDepenses();
+afficherEntrees();
+calculerResume();
+
+function sauvegarder(){
+  localStorage.setItem('depenses', JSON.stringify(depenses));
+  localStorage.setItem('entrees', JSON.stringify(entrees));
+}
+
+// ===== Dépenses =====
+function ajouterOuModifierDepense(){
+  const desc = document.getElementById('descDep').value;
+  const date = document.getElementById('dateDep').value;
+  const ttc = parseFloat(document.getElementById('ttcDep').value) || 0;
+  const tva = parseFloat(document.getElementById('tvaDep').value) || 0;
+  const ht = ttc - tva;
+
+  if(indexDep!==null){
+    depenses[indexDep] = {desc,date,ht,tva,ttc};
+    indexDep = null;
+  } else {
+    depenses.push({desc,date,ht,tva,ttc});
+  }
+
+  document.getElementById('descDep').value='';
+  document.getElementById('dateDep').value='';
+  document.getElementById('ttcDep').value='';
+  document.getElementById('tvaDep').value='';
+
+  sauvegarder();
+  afficherDepenses();
+  calculerResume();
+}
+
+function afficherDepenses(){
+  const table = document.getElementById('tableDep');
+  table.innerHTML = `<tr>
+      <th>Date</th><th>Nature</th><th>HT</th><th>TVA</th><th>TTC</th><th>Modifier</th>
+    </tr>`;
+  depenses.sort((a,b)=>new Date(a.date)-new Date(b.date));
+  depenses.forEach((d,i)=>{
+    const row = table.insertRow();
+    row.insertCell(0).innerText=d.date;
+    row.insertCell(1).innerText=d.desc;
+    row.insertCell(2).innerText=d.ht.toFixed(2);
+    row.insertCell(3).innerText=d.tva.toFixed(2);
+    row.insertCell(4).innerText=d.ttc.toFixed(2);
+    const btn=document.createElement('button');
+    btn.innerText="Modifier";
+    btn.onclick=()=>modifierDepense(i);
+    row.insertCell(5).appendChild(btn);
+  });
+}
+
+function modifierDepense(i){
+  const d=depenses[i];
+  document.getElementById('descDep').value=d.desc;
+  document.getElementById('dateDep').value=d.date;
+  document.getElementById('ttcDep').value=d.ttc;
+  document.getElementById('tvaDep').value=d.tva;
+  indexDep=i;
+}
+
+// ===== Entrées =====
+function ajouterOuModifierEntree(){
+  const nature=document.getElementById('natureEnt').value;
+  const date=document.getElementById('dateEnt').value;
+  const ht=parseFloat(document.getElementById('htEnt').value)||0;
+  const ttc=parseFloat(document.getElementById('ttcEnt').value)||0;
+
+  if(indexEnt!==null){
+    entrees[indexEnt]={nature,date,ht,ttc};
+    indexEnt=null;
+  } else {
+    entrees.push({nature,date,ht,ttc});
+  }
+
+  document.getElementById('natureEnt').value='';
+  document.getElementById('dateEnt').value='';
+  document.getElementById('htEnt').value='';
+  document.getElementById('ttcEnt').value='';
+
+  sauvegarder();
+  afficherEntrees();
+  calculerResume();
+}
+
+function afficherEntrees(){
+  const table=document.getElementById('tableEnt');
+  table.innerHTML=`<tr><th>Date</th><th>Nature</th><th>HT</th><th>TTC</th><th>Modifier</th></tr>`;
+  entrees.sort((a,b)=>new Date(a.date)-new Date(b.date));
+  entrees.forEach((e,i)=>{
+    const row=table.insertRow();
+    row.insertCell(0).innerText=e.date;
+    row.insertCell(1).innerText=e.nature;
+    row.insertCell(2).innerText=e.ht.toFixed(2);
+    row.insertCell(3).innerText=e.ttc.toFixed(2);
+    const btn=document.createElement('button');
+    btn.innerText="Modifier";
+    btn.onclick=()=>modifierEntree(i);
+    row.insertCell(4).appendChild(btn);
+  });
+}
+
+function modifierEntree(i){
+  const e=entrees[i];
+  document.getElementById('natureEnt').value=e.nature;
+  document.getElementById('dateEnt').value=e.date;
+  document.getElementById('htEnt').value=e.ht;
+  document.getElementById('ttcEnt').value=e.ttc;
+  indexEnt=i;
+}
+
+// ===== Résumé =====
+function calculerResume(){
+  const totalDepHT=depenses.reduce((sum,d)=>sum+d.ht,0);
+  const totalDepTVA=depenses.reduce((sum,d)=>sum+d.tva,0);
+  const totalDepTTC=depenses.reduce((sum,d)=>sum+d.ttc,0);
+  const totalEntHT=entrees.reduce((sum,e)=>sum+e.ht,0);
+  const totalEntTTC=entrees.reduce((sum,e)=>sum+e.ttc,0);
+  document.getElementById('totalDepHT').innerText=totalDepHT.toFixed(2);
+  document.getElementById('totalDepTVA').innerText=totalDepTVA.toFixed(2);
+  document.getElementById('totalDepTTC').innerText=totalDepTTC.toFixed(2);
+  document.getElementById('totalEntHT').innerText=totalEntHT.toFixed(2);
+  document.getElementById('totalEntTTC').innerText=totalEntTTC.toFixed(2);
+  document.getElementById('net').innerText=(totalEntTTC-totalDepTTC).toFixed(2);
+}
+
+// ===== PDF =====
+function genererPDF(type){
+  const { jsPDF }=window.jspdf;
+  const doc=new jsPDF();
+  doc.setFontSize(16);
+  doc.text("Gestion Entreprise",20,20);
+  doc.setFontSize(12);
+  let y=30;
+  
+  if(type==='depenses'){
+    doc.text("Dépenses du mois",20,y); y+=10;
+    depenses.forEach(d=>{
+      doc.text(`${d.date} | ${d.desc} | HT: ${d.ht.toFixed(2)} | TVA: ${d.tva.toFixed(2)} | TTC: ${d.ttc.toFixed(2)}`,20,y);
+      y+=7;
+    });
+    const totalDepHT=depenses.reduce((sum,d)=>sum+d.ht,0);
+    const totalDepTVA=depenses.reduce((sum,d)=>sum+d.tva,0);
+    const totalDepTTC=depenses.reduce((sum,d)=>sum+d.ttc,0);
+    y+=5;
+    doc.text(`Totaux — HT: ${totalDepHT.toFixed(2)}, TVA: ${totalDepTVA.toFixed(2)}, TTC: ${totalDepTTC.toFixed(2)}`,20,y);
+  } else if(type==='entrees'){
+    doc.text("Entrées du mois",20,y); y+=10;
+    entrees.forEach(e=>{
+      doc.text(`${e.date} | ${e.nature} | HT: ${e.ht.toFixed(2)} | TTC: ${e.ttc.toFixed(2)}`,20,y);
+      y+=7;
+    });
+    const totalEntHT=entrees.reduce((sum,e)=>sum+e.ht,0);
+    const totalEntTTC=entrees.reduce((sum,e)=>sum+e.ttc,0);
+    y+=5;
+    doc.text(`Totaux — HT: ${totalEntHT.toFixed(2)}, TTC: ${totalEntTTC.toFixed(2)}`,20,y);
+  } else if(type==='totaux'){
+    const totalDepHT=depenses.reduce((sum,d)=>sum+d.ht,0);
+    const totalDepTVA=depenses.reduce((sum,d)=>sum+d.tva,0);
+    const totalDepTTC=depenses.reduce((sum,d)=>sum+d.ttc,0);
+    const totalEntHT=entrees.reduce((sum,e)=>sum+e.ht,0);
+    const totalEntTTC=entrees.reduce((sum,e)=>sum+e.ttc,0);
+    const net=totalEntTTC-totalDepTTC;
+    doc.text("Résumé du mois",20,y); y+=10;
+    doc.text(`Total Dépenses — HT: ${totalDepHT.toFixed(2)}, TVA: ${totalDepTVA.toFixed(2)}, TTC: ${totalDepTTC.toFixed(2)}`,20,y); y+=7;
+    doc.text(`Total Entrées — HT: ${totalEntHT.toFixed(2)}, TTC: ${totalEntTTC.toFixed(2)}`,20,y); y+=7;
+    doc.text(`Résultat Net: ${net.toFixed(2)}`,20,y);
+  }
+  
+  doc.save(`${type}_mois.pdf`);
+}
+</script>
+</body>
+</html>
